@@ -27,11 +27,18 @@
     RewriteRule ^ index.php [L]
 </IfModule>
 
+# Allow image requests up to 10 MiB (base64 payloads are larger than the image).
+LimitRequestBody 12582912
+
 # Form bodies are parsed by the application (App\Http\Middleware\ParseFormBody)
 # so repeated field names and multipart PUT requests work as in the original API.
 <IfModule php_module>
     php_flag enable_post_data_reading Off
+    php_value upload_max_filesize 8M
+    php_value post_max_size 10M
 </IfModule>
 <IfModule mod_php.c>
     php_flag enable_post_data_reading Off
+    php_value upload_max_filesize 8M
+    php_value post_max_size 10M
 </IfModule>
