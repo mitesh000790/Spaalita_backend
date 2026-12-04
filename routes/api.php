@@ -14,6 +14,7 @@ use App\Http\Controllers\Api\OrderController;
 use App\Http\Controllers\Api\ProductController;
 use App\Http\Controllers\Api\RoleController;
 use App\Http\Controllers\Api\ServiceController;
+use App\Http\Controllers\Api\SeoController;
 use App\Http\Controllers\Api\UserAuthController;
 use App\Http\Controllers\Api\UserController;
 use Illuminate\Support\Facades\Route;
@@ -151,6 +152,19 @@ Route::prefix('category')->controller(CategoryController::class)->group(function
     Route::get('/', 'index');
     Route::get('{id}', 'show');
     Route::delete('{id}', 'destroy')->middleware(['auth.jwt', 'admin']);
+});
+
+Route::prefix('seo/pages')->controller(SeoController::class)->group(function () {
+    Route::get('/', 'index');
+    Route::get('{slug}', 'show');
+});
+
+Route::prefix('seo')->middleware(['auth.jwt', 'admin'])->controller(SeoController::class)->group(function () {
+    Route::get('admin/pages', 'adminIndex');
+    Route::post('admin/pages', 'store');
+    Route::get('admin/pages/{id}', 'adminShow');
+    Route::put('admin/pages/{id}', 'update');
+    Route::delete('admin/pages/{id}', 'destroy');
 });
 
 Route::get('dashboard', DashboardController::class)->middleware(['auth.jwt', 'admin']);
