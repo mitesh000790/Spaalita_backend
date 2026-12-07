@@ -10,6 +10,7 @@ use App\Http\Resources\CatalogItemListResource;
 use App\Http\Resources\CatalogItemResource;
 use App\Models\CatalogItem;
 use App\Models\Category;
+use App\Models\GiftCard;
 use App\Models\Product;
 use App\Support\Js;
 use App\Support\Like;
@@ -112,19 +113,23 @@ abstract class CatalogItemController extends Controller
             $parentOf = Category::query()->pluck('parent_id', 'id')->all();
             $counts = [];
 
-            foreach ($this->listedQuery()->with('categories:id')->get(['id']) as $item) {
-                $itemCategoryIds = [];
+            $this->addCategoryCounts(
+                $this->listedQuery()->with('categories:id')->get(['id']),
+                $parentOf,
+                $counts,
+            );
 
-                // The item counts once for each of its categories and their ancestors.
-                foreach ($item->categories as $category) {
-                    for ($id = $category->id; $id !== null && ! isset($itemCategoryIds[$id]); $id = $parentOf[$id] ?? null) {
-                        $itemCategoryIds[$id] = true;
-                    }
-                }
-
-                foreach (array_keys($itemCategoryIds) as $id) {
-                    $counts[$id] = ($counts[$id] ?? 0) + 1;
-                }
+            if ($this->model() === Product::class) {
+                $this->addCategoryCounts(
+                    GiftCard::query()
+                        ->notInactive()
+                        ->whereNotNull('product_images')
+                        ->whereJsonLength('product_images', '>', 0)
+                        ->with('categories:id')
+                        ->get(['id']),
+                    $parentOf,
+                    $counts,
+                );
             }
 
             return response()->json([
@@ -336,6 +341,30 @@ abstract class CatalogItemController extends Controller
             ->notInactive()
             ->whereNotNull('product_images')
             ->whereJsonLength('product_images', '>', 0);
+    }
+
+    /**
+     * Count each listed item once in its categories and every ancestor.
+     *
+     * @param  iterable<CatalogItem>  $items
+     * @param  array<string, string|null>  $parentOf
+     * @param  array<string, int>  $counts
+     */
+    private function addCategoryCounts(iterable $items, array $parentOf, array &$counts): void
+    {
+        foreach ($items as $item) {
+            $itemCategoryIds = [];
+
+            foreach ($item->categories as $category) {
+                for ($id = $category->id; $id !== null && ! isset($itemCategoryIds[$id]); $id = $parentOf[$id] ?? null) {
+                    $itemCategoryIds[$id] = true;
+                }
+            }
+
+            foreach (array_keys($itemCategoryIds) as $id) {
+                $counts[$id] = ($counts[$id] ?? 0) + 1;
+            }
+        }
     }
 
     /**

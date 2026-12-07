@@ -61,6 +61,7 @@ class CatalogCategoryFilterTest extends TestCase
                 'data' => [
                     $this->node($this->comfortZone, 3, [$this->node($this->activePureness, 2), $this->node($this->remedy, 1)]),
                     $this->node($this->janeIredale, 1, [$this->node($this->brows, 1)]),
+                    $this->node($this->giftCard, 1),
                 ],
             ]);
 
