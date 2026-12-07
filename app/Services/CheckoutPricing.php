@@ -115,7 +115,7 @@ class CheckoutPricing
 
     /**
      * @param  array<string, CatalogItem>  $catalog
-     * @return array{item: CatalogItem, name: string, price: float, qty: int, image: mixed}
+     * @return array{item: CatalogItem, name: string, price: float, qty: int, image: mixed, option: mixed}
      */
     private function line(mixed $item, int $index, array $catalog): array
     {
@@ -126,6 +126,8 @@ class CheckoutPricing
         $productId = $item['productId'] ?? null;
         $catalogItem = is_string($productId) ? ($catalog[$productId] ?? null) : null;
         $price = $catalogItem?->checkoutPrice() ?? 0.0;
+        $option = $item['option'] ?? null;
+        $availableOptions = $catalogItem instanceof Product ? ($catalogItem->available_options ?? []) : [];
 
         if ($catalogItem === null || $price <= 0) {
             throw new CheckoutException(
@@ -133,6 +135,18 @@ class CheckoutPricing
                 CheckoutException::ITEM_UNAVAILABLE,
                 400,
                 ['itemIndex' => $index, 'productId' => is_string($productId) ? $productId : null],
+            );
+        }
+
+        if (
+            (count($availableOptions) > 1 && (! is_string($option) || ! in_array($option, $availableOptions, true)))
+            || ($option !== null && $option !== '' && ! in_array($option, $availableOptions, true))
+        ) {
+            throw new CheckoutException(
+                "Choose an available option for {$catalogItem->product_name}.",
+                CheckoutException::ITEM_UNAVAILABLE,
+                400,
+                ['itemIndex' => $index, 'productId' => $catalogItem->id, 'option' => $option],
             );
         }
 
@@ -149,10 +163,11 @@ class CheckoutPricing
 
         return [
             'item' => $catalogItem,
-            'name' => (string) $catalogItem->product_name,
+            'name' => (string) $catalogItem->product_name.($option ? ' - '.$option : ''),
             'price' => $price,
             'qty' => (int) $qty,
             'image' => $item['image'] ?? null,
+            'option' => $option,
         ];
     }
 
