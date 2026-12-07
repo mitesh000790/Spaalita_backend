@@ -146,7 +146,7 @@ final class SeoPages
                 'name' => "Spa A'lita",
                 'url' => 'https://spaalita.ca/',
                 'telephone' => '+1-250-478-2252',
-                'email' => 'spaalitaoffice@shaw.ca',
+                'email' => 'info@spaalita.ca',
                 'address' => [
                     '@type' => 'PostalAddress',
                     'streetAddress' => '101-745 Goldstream Ave',
