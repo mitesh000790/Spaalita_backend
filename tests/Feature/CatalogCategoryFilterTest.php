@@ -33,7 +33,7 @@ class CatalogCategoryFilterTest extends TestCase
         $this->travel(1)->seconds();
         $this->janeIredale = Category::factory()->create(['name' => 'Jane Iredale']);
         $this->travel(1)->seconds();
-        $this->giftCard = Category::factory()->create(['name' => 'Gift Card']);
+        $this->giftCard = Category::factory()->create(['name' => 'Gift Card', 'slug' => 'gift-card']);
         $this->travel(1)->seconds();
         Category::factory()->create(['name' => 'Uncategorized']);
         $this->travelBack();
@@ -94,13 +94,19 @@ class CatalogCategoryFilterTest extends TestCase
     public function test_empty_unknown_or_malformed_categories_list_nothing(): void
     {
         $this->product('Brow Gel', [$this->brows]);
-        $this->giftCardIn([$this->giftCard]);
+        $giftCard = $this->giftCardIn([$this->giftCard]);
         $empty = ['total' => 0, 'page' => 1, 'limit' => 10, 'pages' => 0];
 
-        foreach ([$this->giftCard->id, '0123456789abcdef01234567', 'not-an-id', 'é'] as $category) {
+        foreach (['0123456789abcdef01234567', 'not-an-id', 'é'] as $category) {
             $this->getJson('/api/products?category='.urlencode($category))
                 ->assertOk()->assertJsonPath('data', [])->assertJsonPath('pagination', $empty);
         }
+
+        // The Gift Card category is exposed in the Shop, but cards use their own table and API.
+        $this->getJson("/api/products?category={$this->giftCard->id}")
+            ->assertOk()
+            ->assertJsonCount(1, 'data')
+            ->assertJsonPath('data.0.productName', $giftCard->product_name);
 
         // Gift cards are filtered against their own category links.
         $this->getJson("/api/giftcards?category={$this->brows->id}")->assertOk()->assertJsonPath('data', []);

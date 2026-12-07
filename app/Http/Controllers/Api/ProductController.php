@@ -4,10 +4,12 @@ namespace App\Http\Controllers\Api;
 
 use App\Http\Requests\Catalog\ApplyProductCouponRequest;
 use App\Http\Requests\Catalog\StoreCatalogItemRequest;
+use App\Models\Category;
 use App\Models\Product;
 use App\Support\Js;
 use App\Support\TypeCaster;
 use Illuminate\Http\JsonResponse;
+use Illuminate\Http\Request;
 use InvalidArgumentException;
 use Throwable;
 
@@ -27,6 +29,20 @@ class ProductController extends CatalogItemController
     ];
 
     /**
+     * The Shop shares the Gift Card category, whose items live in gift_cards.
+     */
+    public function index(Request $request): JsonResponse
+    {
+        $category = $request->query('category');
+
+        if (is_string($category) && $this->isGiftCardCategory($category)) {
+            return app(GiftCardController::class)->index($request);
+        }
+
+        return parent::index($request);
+    }
+
+    /**
      * POST /api/products
      */
     public function store(StoreCatalogItemRequest $request): JsonResponse
@@ -37,6 +53,17 @@ class ProductController extends CatalogItemController
     protected function model(): string
     {
         return Product::class;
+    }
+
+    private function isGiftCardCategory(string $categoryId): bool
+    {
+        $giftCardRootId = Category::query()
+            ->whereNull('parent_id')
+            ->where('slug', 'gift-card')
+            ->value('id');
+
+        return is_string($giftCardRootId)
+            && in_array($categoryId, Category::selfAndDescendantIds($giftCardRootId), true);
     }
 
     protected function messages(): array
