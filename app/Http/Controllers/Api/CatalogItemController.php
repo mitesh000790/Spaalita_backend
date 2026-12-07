@@ -10,6 +10,7 @@ use App\Http\Resources\CatalogItemListResource;
 use App\Http\Resources\CatalogItemResource;
 use App\Models\CatalogItem;
 use App\Models\Category;
+use App\Models\Product;
 use App\Support\Js;
 use App\Support\Like;
 use App\Support\ListInput;
@@ -347,7 +348,7 @@ abstract class CatalogItemController extends Controller
         $orDefault = fn (string $field, mixed $default) => Js::truthy($request->input($field)) ? $request->input($field) : $default;
         $ifPresent = fn (string $field, mixed $default) => $request->exists($field) ? $request->input($field) : $default;
 
-        return [
+        $attributes = [
             'slug' => TypeCaster::string($orDefault('slug', ''), 'slug'),
             'regular_price' => TypeCaster::string($orDefault('regular_price', ''), 'regular_price'),
             'sale_price' => TypeCaster::string($orDefault('sale_price', ''), 'sale_price'),
@@ -358,6 +359,18 @@ abstract class CatalogItemController extends Controller
             'stock_status' => TypeCaster::string($orDefault('stock_status', 'instock'), 'stock_status'),
             'related_ids' => TypeCaster::numberArray($orDefault('related_ids', []), 'related_ids'),
         ];
+
+        if ($this->model() === Product::class) {
+            $attributes['available_options'] = array_values(array_unique(array_filter(
+                array_map(
+                    fn (?string $option) => trim($option ?? ''),
+                    TypeCaster::stringArray(ListInput::parseOptional($request->input('availableOptions')), 'availableOptions'),
+                ),
+                fn (string $option) => $option !== '',
+            )));
+        }
+
+        return $attributes;
     }
 
     private function applySort(Builder $query, string $sort): Builder

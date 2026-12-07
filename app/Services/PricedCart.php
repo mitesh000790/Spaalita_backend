@@ -12,7 +12,7 @@ use App\Support\Js;
 final class PricedCart
 {
     /**
-     * @param  list<array{item: CatalogItem, name: string, price: float, qty: int, image: mixed}>  $lines
+     * @param  list<array{item: CatalogItem, name: string, price: float, qty: int, image: mixed, option?: mixed}>  $lines
      */
     public function __construct(
         public readonly array $lines,
@@ -50,6 +50,7 @@ final class PricedCart
                 'name' => $line['name'],
                 'price' => Js::number($line['price']),
                 'qty' => $line['qty'],
+                ...(($line['option'] ?? null) !== null ? ['option' => $line['option']] : []),
             ], $this->lines),
             'subtotal' => Js::number($this->subtotal),
             'coupon' => $this->coupon === null ? null : [

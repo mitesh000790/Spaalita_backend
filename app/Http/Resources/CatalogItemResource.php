@@ -3,6 +3,7 @@
 namespace App\Http\Resources;
 
 use App\Models\CatalogItem;
+use App\Models\Product;
 use Illuminate\Http\Request;
 
 /**
@@ -28,6 +29,7 @@ class CatalogItemResource extends ApiResource
             'productImages' => $this->product_images ?? [],
             'description' => $this->description,
             'short_description' => $this->short_description,
+            ...($this->resource instanceof Product ? ['availableOptions' => $this->available_options ?? []] : []),
             'categories' => $this->categoriesForResponse(),
             'status' => $this->status,
             'slug' => $this->slug,
