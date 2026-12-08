@@ -99,6 +99,15 @@ Identical structure.
 | category_id | char(24) FK → categories | cascade delete |
 | product_id / gift_card_id | char(24) FK → products / gift_cards | cascade delete; unique with category_id |
 
+## Gift card formats
+
+Run `php artisan db:seed --class=GiftCardFormatsSeeder` once to split active
+gift-card denominations into Physical and Electronic SKUs. The seeder keeps
+each existing price, stock, image, and category assignment, and adds
+`-PHYSICAL` / `-ELECTRONIC` to the SKU. It is safe to rerun after a successful
+execution. Each format's product and short description is set by the seeder;
+replace the copied images later when the format-specific images are ready.
+
 ### coupons (collection `coupons`)
 | Column | Type | Notes |
 |---|---|---|
