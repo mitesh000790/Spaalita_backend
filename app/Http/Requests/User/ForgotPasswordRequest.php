@@ -12,7 +12,11 @@ class ForgotPasswordRequest extends ApiFormRequest
 
     public function rules(): array
     {
-        return [];
+        return [
+            'g-recaptcha-response' => config('services.recaptcha.enabled', true)
+                ? ['required', 'string']
+                : [],
+        ];
     }
 
     /**

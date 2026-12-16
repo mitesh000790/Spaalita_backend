@@ -111,8 +111,10 @@ return [
     */
 
     'from' => [
-        'address' => env('MAIL_FROM_ADDRESS', 'hello@example.com'),
+        'address' => env('MAIL_FROM_ADDRESS', 'info@spaalita.ca'),
         'name' => env('MAIL_FROM_NAME', env('APP_NAME', 'Laravel')),
     ],
+
+    'order_notification_address' => env('ORDER_NOTIFICATION_EMAIL') ?: env('MAIL_FROM_ADDRESS'),
 
 ];

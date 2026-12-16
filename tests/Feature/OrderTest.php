@@ -2,12 +2,14 @@
 
 namespace Tests\Feature;
 
+use App\Mail\OrderConfirmation;
 use App\Models\Coupon;
 use App\Models\GiftCard;
 use App\Models\Order;
 use App\Models\Product;
 use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\Mail;
 use Illuminate\Testing\TestResponse;
 use Tests\TestCase;
 
@@ -25,6 +27,7 @@ class OrderTest extends TestCase
 
     public function test_guest_checkout_creates_a_payment_intent_and_a_pending_order(): void
     {
+        Mail::fake();
         $calls = [];
         $this->fakeStripe($calls);
         $product = Product::factory()->create(['product_name' => 'Cleanser', 'price' => 19.99]);
@@ -67,6 +70,7 @@ class OrderTest extends TestCase
             'metadata' => ['userId' => 'guest', 'email' => 'guest@example.com', 'couponCode' => 'FIX5'],
             'paymentMethodTypes' => [],
         ]], $calls);
+        Mail::assertNothingSent();
     }
 
     public function test_klarna_checkout_creates_a_klarna_payment_intent(): void
@@ -338,6 +342,46 @@ class OrderTest extends TestCase
 
         $this->call('POST', '/api/orders/webhook', [], [], [], ['CONTENT_TYPE' => 'application/json', 'HTTP_STRIPE_SIGNATURE' => 't=1,v1=bad'], $payload)
             ->assertStatus(400);
+    }
+
+    public function test_paid_orders_send_confirmation_emails_to_customer_and_seller_once(): void
+    {
+        Mail::fake();
+        config(['mail.order_notification_address' => 'seller@example.com']);
+
+        $order = Order::query()->create([
+            'total_amount' => 10,
+            'payment_intent_id' => 'pi_email',
+            'guest_email' => 'customer@example.com',
+        ]);
+        $order->items()->create(['name' => 'Cleanser', 'price' => 10, 'qty' => 1]);
+        $event = self::paymentIntentEvent('payment_intent.succeeded', 'pi_email');
+
+        $this->postStripeWebhook($event)->assertOk();
+        $this->postStripeWebhook($event)->assertOk();
+
+        Mail::assertSent(OrderConfirmation::class, 2);
+        Mail::assertSent(OrderConfirmation::class, fn (OrderConfirmation $mail) => ! $mail->sellerCopy
+            && $mail->hasTo('customer@example.com')
+            && str_contains($mail->render(), 'Cleanser'));
+        Mail::assertSent(OrderConfirmation::class, fn (OrderConfirmation $mail) => $mail->sellerCopy
+            && $mail->hasTo('seller@example.com')
+            && str_contains($mail->render(), 'Total paid'));
+    }
+
+    public function test_failed_payment_does_not_send_order_confirmation_emails(): void
+    {
+        Mail::fake();
+
+        Order::query()->create([
+            'total_amount' => 10,
+            'payment_intent_id' => 'pi_failed_email',
+            'guest_email' => 'customer@example.com',
+        ]);
+
+        $this->postStripeWebhook(self::paymentIntentEvent('payment_intent.payment_failed', 'pi_failed_email'))->assertOk();
+
+        Mail::assertNothingSent();
     }
 
     public function test_stripe_webhook_marks_a_cancelled_or_declined_klarna_payment_failed(): void

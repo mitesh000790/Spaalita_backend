@@ -7,6 +7,7 @@ use App\Http\Middleware\LogIncomingRequest;
 use App\Http\Middleware\OptionalAuthenticateToken;
 use App\Http\Middleware\ParseFormBody;
 use App\Http\Middleware\UnescapedJsonResponse;
+use App\Http\Middleware\VerifyRecaptcha;
 use Illuminate\Foundation\Application;
 use Illuminate\Foundation\Configuration\Exceptions;
 use Illuminate\Foundation\Configuration\Middleware;
@@ -41,6 +42,7 @@ return Application::configure(basePath: dirname(__DIR__))
             'auth.jwt.optional' => OptionalAuthenticateToken::class,
             'admin' => EnsureAdmin::class,
             'upload' => HandleImageUploads::class,
+            'recaptcha' => VerifyRecaptcha::class,
         ]);
     })
     ->withExceptions(function (Exceptions $exceptions): void {

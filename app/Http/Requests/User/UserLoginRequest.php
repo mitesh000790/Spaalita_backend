@@ -14,6 +14,9 @@ class UserLoginRequest extends ApiFormRequest
         return [
             'email' => [new Truthy],
             'password' => [new Truthy],
+            'g-recaptcha-response' => config('services.recaptcha.enabled', true)
+                ? ['required', 'string']
+                : [],
         ];
     }
 }

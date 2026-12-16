@@ -17,7 +17,9 @@ class StoreContactRequest extends ApiFormRequest
             'phone' => [new Truthy],
             'subject' => [new Truthy],
             'message' => [new Truthy],
-            'g-recaptcha-response' => ['required', 'string'],
+            'g-recaptcha-response' => config('services.recaptcha.enabled', true)
+                ? ['required', 'string']
+                : [],
         ];
     }
 }

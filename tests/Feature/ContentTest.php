@@ -121,7 +121,10 @@ class ContentTest extends TestCase
         $this->postJson('/api/contact', ['name' => 'Ann'])
             ->assertStatus(400)->assertJsonPath('message', 'Please complete all required fields and the reCAPTCHA.');
 
-        config(['services.recaptcha.secret' => 'test-recaptcha-secret']);
+        config([
+            'services.recaptcha.enabled' => true,
+            'services.recaptcha.secret' => 'test-recaptcha-secret',
+        ]);
         Http::fake([
             'https://www.google.com/recaptcha/api/siteverify' => Http::response([
                 'success' => true,
@@ -149,7 +152,10 @@ class ContentTest extends TestCase
 
     public function test_contact_form_rejects_invalid_recaptcha_tokens(): void
     {
-        config(['services.recaptcha.secret' => 'test-recaptcha-secret']);
+        config([
+            'services.recaptcha.enabled' => true,
+            'services.recaptcha.secret' => 'test-recaptcha-secret',
+        ]);
         Http::fake([
             'https://www.google.com/recaptcha/api/siteverify' => Http::response([
                 'success' => false,
@@ -174,7 +180,11 @@ class ContentTest extends TestCase
 
     public function test_contact_form_rejects_recaptcha_wrong_action_or_low_score(): void
     {
-        config(['services.recaptcha.secret' => 'test-recaptcha-secret', 'services.recaptcha.minimum_score' => 0.5]);
+        config([
+            'services.recaptcha.enabled' => true,
+            'services.recaptcha.secret' => 'test-recaptcha-secret',
+            'services.recaptcha.minimum_score' => 0.5,
+        ]);
         Http::fake([
             'https://www.google.com/recaptcha/api/siteverify' => Http::sequence()
                 ->push(['success' => true, 'score' => 0.9, 'action' => 'other_action'])
@@ -201,7 +211,10 @@ class ContentTest extends TestCase
 
     public function test_contact_form_fails_closed_when_recaptcha_is_not_configured(): void
     {
-        config(['services.recaptcha.secret' => null]);
+        config([
+            'services.recaptcha.enabled' => true,
+            'services.recaptcha.secret' => null,
+        ]);
 
         $this->postJson('/api/contact', [
             'name' => 'Ann',

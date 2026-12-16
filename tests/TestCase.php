@@ -14,6 +14,13 @@ use Stripe\PaymentIntent;
 
 abstract class TestCase extends BaseTestCase
 {
+    protected function setUp(): void
+    {
+        parent::setUp();
+
+        config(['services.recaptcha.enabled' => false]);
+    }
+
     /**
      * Authorization header for a newly created admin.
      *

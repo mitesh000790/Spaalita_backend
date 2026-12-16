@@ -38,9 +38,9 @@ Route::prefix('admin')->controller(AdminAuthController::class)->group(function (
 
 Route::prefix('users')->group(function () {
     Route::controller(UserAuthController::class)->group(function () {
-        Route::post('login', 'login');
+        Route::post('login', 'login')->middleware('recaptcha:user_login');
         Route::post('logout', 'logout');
-        Route::post('forgot-password', 'forgotPassword');
+        Route::post('forgot-password', 'forgotPassword')->middleware('recaptcha:forgot_password');
         Route::post('reset-password/{token}', 'resetPassword');
     });
 
@@ -121,7 +121,7 @@ Route::prefix('orders')->controller(OrderController::class)->group(function () {
 // Payments are created only by checkout (POST /api/orders), for the amount priced from the
 // catalogue. There is deliberately no endpoint that creates a PaymentIntent for any amount.
 
-Route::post('contact', [ContactController::class, 'store']);
+Route::post('contact', [ContactController::class, 'store'])->middleware('recaptcha:contact_submit');
 
 Route::prefix('newsletter')->controller(NewsletterController::class)->group(function () {
     Route::post('subscribe', 'subscribe');

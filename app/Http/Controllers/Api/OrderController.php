@@ -9,6 +9,7 @@ use App\Http\Requests\Order\StoreOrderRequest;
 use App\Http\Resources\CreatedOrderResource;
 use App\Http\Resources\OrderListResource;
 use App\Http\Resources\OrderResource;
+use App\Mail\OrderConfirmation;
 use App\Models\Coupon;
 use App\Models\Order;
 use App\Models\OrderAddress;
@@ -24,6 +25,7 @@ use Illuminate\Http\Request;
 use Illuminate\Http\Response;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
+use Illuminate\Support\Facades\Mail;
 use Stripe\StripeObject;
 use Throwable;
 
@@ -257,11 +259,11 @@ class OrderController extends Controller
      */
     private function markPaid(StripeObject $paymentIntent): void
     {
-        DB::transaction(function () use ($paymentIntent) {
+        $orderId = DB::transaction(function () use ($paymentIntent) {
             $order = Order::query()->where('payment_intent_id', $paymentIntent->id)->lockForUpdate()->first();
 
             if ($order === null || $order->payment_status === 'succeeded') {
-                return;
+                return null;
             }
 
             $order->applyUpdate(['payment_status' => 'succeeded', 'status' => 'paid']);
@@ -277,7 +279,51 @@ class OrderController extends Controller
             if (is_int($received) && $received !== $expected) {
                 Log::warning("Order {$order->id}: Stripe received {$received} cents, the order total is {$expected} cents.");
             }
+
+            return $order->id;
         });
+
+        if ($orderId === null) {
+            return;
+        }
+
+        $order = Order::query()
+            ->with(['user', 'items', 'billingAddress'])
+            ->find($orderId);
+
+        if ($order === null) {
+            Log::error("Paid order {$orderId} could not be reloaded for confirmation emails.");
+
+            return;
+        }
+
+        $this->sendOrderConfirmationEmails($order);
+    }
+
+    private function sendOrderConfirmationEmails(Order $order): void
+    {
+        $recipients = [
+            'customer' => $order->user?->email ?? $order->guest_email ?? $order->billingAddress?->email,
+            'seller' => config('mail.order_notification_address'),
+        ];
+
+        foreach ($recipients as $audience => $email) {
+            if (! is_string($email) || filter_var(trim($email), FILTER_VALIDATE_EMAIL) === false) {
+                Log::warning("Order {$order->id}: {$audience} confirmation email was not sent because no valid recipient is configured.");
+
+                continue;
+            }
+
+            try {
+                Mail::to(trim($email))->send(new OrderConfirmation(
+                    $order,
+                    $audience === 'seller',
+                    strtoupper((string) config('services.stripe.currency', 'cad')),
+                ));
+            } catch (Throwable $exception) {
+                Log::error("Order {$order->id}: {$audience} confirmation email failed: ".$exception->getMessage());
+            }
+        }
     }
 
     /**
