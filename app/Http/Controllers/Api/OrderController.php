@@ -240,10 +240,14 @@ class OrderController extends Controller
         try {
             $event = $stripe->constructWebhookEvent($request->getContent(), $request->header('Stripe-Signature'));
         } catch (Throwable $exception) {
+            Log::warning('Stripe webhook rejected: '.$exception->getMessage());
+
             return response('Webhook Error: '.$exception->getMessage(), 400);
         }
 
         $paymentIntent = $event->data->object;
+
+        Log::info("Stripe webhook received: {$event->type} {$paymentIntent->id}");
 
         match ($event->type) {
             'payment_intent.succeeded' => $this->markPaid($paymentIntent),
@@ -262,7 +266,15 @@ class OrderController extends Controller
         $orderId = DB::transaction(function () use ($paymentIntent) {
             $order = Order::query()->where('payment_intent_id', $paymentIntent->id)->lockForUpdate()->first();
 
-            if ($order === null || $order->payment_status === 'succeeded') {
+            if ($order === null) {
+                Log::warning("Stripe webhook: no order found for {$paymentIntent->id}, no email sent.");
+
+                return null;
+            }
+
+            if ($order->payment_status === 'succeeded') {
+                Log::info("Stripe webhook: order {$order->id} is already paid, no email sent again.");
+
                 return null;
             }
 
@@ -320,6 +332,8 @@ class OrderController extends Controller
                     $audience === 'seller',
                     strtoupper((string) config('services.stripe.currency', 'cad')),
                 ));
+
+                Log::info("Order {$order->id}: {$audience} confirmation email sent.");
             } catch (Throwable $exception) {
                 Log::error("Order {$order->id}: {$audience} confirmation email failed: ".$exception->getMessage());
             }
