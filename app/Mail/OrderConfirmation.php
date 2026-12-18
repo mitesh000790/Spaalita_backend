@@ -18,7 +18,7 @@ class OrderConfirmation extends Mailable
         public bool $sellerCopy,
         public string $currency,
     ) {
-        $this->order->loadMissing(['user', 'items', 'billingAddress']);
+        $this->order->loadMissing(['user', 'items', 'billingAddress', 'shippingAddress']);
     }
 
     public function envelope(): Envelope
