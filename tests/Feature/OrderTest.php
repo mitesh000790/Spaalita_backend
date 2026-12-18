@@ -366,7 +366,7 @@ class OrderTest extends TestCase
             && str_contains($mail->render(), 'Cleanser'));
         Mail::assertSent(OrderConfirmation::class, fn (OrderConfirmation $mail) => $mail->sellerCopy
             && $mail->hasTo('seller@example.com')
-            && str_contains($mail->render(), 'Total paid'));
+            && str_contains($mail->render(), 'Total:'));
     }
 
     public function test_failed_payment_does_not_send_order_confirmation_emails(): void
