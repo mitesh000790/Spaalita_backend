@@ -110,27 +110,7 @@ abstract class CatalogItemController extends Controller
     public function categories(): JsonResponse
     {
         try {
-            $parentOf = Category::query()->pluck('parent_id', 'id')->all();
-            $counts = [];
-
-            $this->addCategoryCounts(
-                $this->listedQuery()->with('categories:id')->get(['id']),
-                $parentOf,
-                $counts,
-            );
-
-            if ($this->model() === Product::class) {
-                $this->addCategoryCounts(
-                    GiftCard::query()
-                        ->notInactive()
-                        ->whereNotNull('product_images')
-                        ->whereJsonLength('product_images', '>', 0)
-                        ->with('categories:id')
-                        ->get(['id']),
-                    $parentOf,
-                    $counts,
-                );
-            }
+            $counts = $this->listedCategoryCounts($this->model() === Product::class);
 
             return response()->json([
                 'success' => true,
@@ -174,6 +154,8 @@ abstract class CatalogItemController extends Controller
 
                 return $item;
             });
+
+            $this->syncStoredCategoryCounts();
 
             return response()->json([
                 'success' => true,
@@ -261,6 +243,8 @@ abstract class CatalogItemController extends Controller
                 $item->syncCategoriesInOrder($categoryIds);
             });
 
+            $this->syncStoredCategoryCounts();
+
             return response()->json([
                 'success' => true,
                 'message' => $messages['updated'],
@@ -286,6 +270,7 @@ abstract class CatalogItemController extends Controller
             }
 
             $item->applyUpdate(['status' => 'inactive']);
+            $this->syncStoredCategoryCounts();
 
             return response()->json(['success' => true, 'message' => $messages['deleted']]);
         } catch (Throwable $exception) {
@@ -341,6 +326,52 @@ abstract class CatalogItemController extends Controller
             ->notInactive()
             ->whereNotNull('product_images')
             ->whereJsonLength('product_images', '>', 0);
+    }
+
+    /**
+     * Listed items per category id (each counted once in its categories and every ancestor).
+     * Gift cards are included when counting for the product catalogue.
+     *
+     * @return array<string, int>
+     */
+    private function listedCategoryCounts(bool $withGiftCards): array
+    {
+        $parentOf = Category::query()->pluck('parent_id', 'id')->all();
+        $counts = [];
+
+        $this->addCategoryCounts($this->listedQuery()->with('categories:id')->get(['id']), $parentOf, $counts);
+
+        if ($withGiftCards) {
+            $this->addCategoryCounts(
+                GiftCard::query()
+                    ->notInactive()
+                    ->whereNotNull('product_images')
+                    ->whereJsonLength('product_images', '>', 0)
+                    ->with('categories:id')
+                    ->get(['id']),
+                $parentOf,
+                $counts,
+            );
+        }
+
+        return $counts;
+    }
+
+    /**
+     * Keep the stored `count` of every category in step with the catalogue
+     * (what /api/products/categories reports), after items change.
+     */
+    private function syncStoredCategoryCounts(): void
+    {
+        $counts = $this->listedCategoryCounts(true);
+
+        foreach (Category::query()->get(['id', 'count']) as $category) {
+            $count = $counts[$category->id] ?? 0;
+
+            if ((int) $category->count !== $count) {
+                Category::query()->whereKey($category->id)->update(['count' => $count]);
+            }
+        }
     }
 
     /**
