@@ -60,12 +60,17 @@ class CategoryController extends Controller
         try {
             $parentId = $request->input('parentId');
             $image = $this->imageFrom($request);
+            $name = TypeCaster::string($request->input('name'), 'name');
 
             if (Js::truthy($parentId) && $parentId !== self::NO_PARENT) {
                 $parent = $this->findRoot($parentId);
 
                 if ($parent === null) {
                     return response()->json(['success' => false, 'message' => 'Parent category not found'], 404);
+                }
+
+                if ($this->nameTaken($name, $parent->id)) {
+                    return $this->duplicateName();
                 }
 
                 $child = DB::transaction(function () use ($request, $parent, $image) {
@@ -99,8 +104,12 @@ class CategoryController extends Controller
                 ], 201);
             }
 
+            if ($this->nameTaken($name, null)) {
+                return $this->duplicateName();
+            }
+
             $category = Category::query()->create([
-                'name' => TypeCaster::string($request->input('name'), 'name'),
+                'name' => $name,
                 'slug' => TypeCaster::string($request->input('slug'), 'slug'),
                 'description' => TypeCaster::string($request->input('description', ''), 'description'),
                 'image_src' => $image,
@@ -172,6 +181,14 @@ class CategoryController extends Controller
             $this->fillFromRequest($category, $request);
             $parentId = $request->input('parentId');
             $wantsMove = Js::truthy($parentId);
+
+            // The level the category will sit on after this update.
+            $targetParentId = ! $wantsMove ? $category->parent_id
+                : ($parentId === self::NO_PARENT ? null : $parentId);
+
+            if ($this->nameTaken($category->name, $targetParentId, $category->id)) {
+                return $this->duplicateName();
+            }
 
             return $category->isRoot()
                 ? $this->updateRoot($category, $wantsMove ? $parentId : null)
@@ -384,6 +401,9 @@ class CategoryController extends Controller
         if ($image !== null) {
             $category->image_id = null;
             $category->image_src = $image;
+        } elseif (filter_var($request->input('removeImage'), FILTER_VALIDATE_BOOLEAN)) {
+            $category->image_id = null;
+            $category->image_src = null;
         }
     }
 
@@ -405,6 +425,23 @@ class CategoryController extends Controller
         }
 
         return Js::truthy($image) ? TypeCaster::string($image, 'image') : null;
+    }
+
+    /**
+     * Whether a sibling (same parent, or another root) already uses this name, case-insensitively.
+     */
+    private function nameTaken(string $name, mixed $parentId, ?string $exceptId = null): bool
+    {
+        return Category::query()
+            ->where('parent_id', $parentId)
+            ->whereRaw('LOWER(TRIM(name)) = ?', [mb_strtolower(trim($name))])
+            ->when($exceptId !== null, fn (Builder $query) => $query->where('id', '!=', $exceptId))
+            ->exists();
+    }
+
+    private function duplicateName(): JsonResponse
+    {
+        return response()->json(['success' => false, 'message' => 'A category with this name already exists'], 409);
     }
 
     private function findRoot(mixed $id): ?Category
