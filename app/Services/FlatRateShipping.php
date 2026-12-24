@@ -3,11 +3,12 @@
 namespace App\Services;
 
 use App\Models\CatalogItem;
+use App\Models\GiftCard;
 use Illuminate\Support\Facades\DB;
 
 /**
  * One flat shipping rate per order, set in the admin panel. It is charged when
- * at least one item in the cart has to be shipped.
+ * at least one item in the cart has to be shipped. Gift cards never add it.
  */
 class FlatRateShipping
 {
@@ -30,7 +31,7 @@ class FlatRateShipping
     public function amountFor(iterable $items): float
     {
         foreach ($items as $item) {
-            if ($item->shipping_required !== false) {
+            if (! $item instanceof GiftCard && $item->shipping_required !== false) {
                 return $this->rate();
             }
         }

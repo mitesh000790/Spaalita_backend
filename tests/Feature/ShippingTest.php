@@ -3,6 +3,7 @@
 namespace Tests\Feature;
 
 use App\Models\Coupon;
+use App\Models\GiftCard;
 use App\Models\Order;
 use App\Models\Product;
 use App\Services\FlatRateShipping;
@@ -36,6 +37,27 @@ class ShippingTest extends TestCase
         $this->postJson('/api/shipping/quote', ['productIds' => [$shipped->id], 'couponCode' => 'shipfree'])
             ->assertJsonPath('data.freeShippingAmount', 25)
             ->assertJsonPath('data.amountDue', 0);
+    }
+
+    public function test_gift_cards_do_not_add_shipping(): void
+    {
+        app(FlatRateShipping::class)->setRate(25);
+        $calls = [];
+        $this->fakeStripe($calls);
+        $giftCard = GiftCard::factory()->create(['price' => 50, 'shipping_required' => true]);
+        $product = Product::factory()->create(['price' => 40]);
+
+        $this->postJson('/api/shipping/quote', ['productIds' => [$giftCard->id]])
+            ->assertJsonPath('data.amountDue', 0);
+        $this->postJson('/api/shipping/quote', ['productIds' => [$giftCard->id, $product->id]])
+            ->assertJsonPath('data.amountDue', 25);
+        $this->postJson('/api/orders', [
+            'items' => [['productId' => $giftCard->id, 'price' => 50, 'qty' => 1]],
+            'totalAmount' => 50,
+            'shippingAmount' => 0,
+            'guestInfo' => ['name' => 'G'],
+        ])->assertCreated()->assertJsonPath('data.totalAmount', 50);
+        $this->assertSame(5000, $calls[0]['amount']);
     }
 
     public function test_checkout_charges_shipping_and_refuses_a_total_without_it(): void
