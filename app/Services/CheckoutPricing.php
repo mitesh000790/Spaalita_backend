@@ -27,7 +27,10 @@ class CheckoutPricing
     /** Stripe's minimum charge for CAD and USD: $0.50 */
     public const MINIMUM_CHARGE_CENTS = 50;
 
-    public function __construct(private readonly CouponCalculator $calculator) {}
+    public function __construct(
+        private readonly CouponCalculator $calculator,
+        private readonly FlatRateShipping $shipping = new FlatRateShipping,
+    ) {}
 
     /**
      * @param  list<mixed>  $items  order lines sent by the shop ({productId, name, price, qty, image})
@@ -49,8 +52,9 @@ class CheckoutPricing
         }
 
         $subtotal = $subtotalCents / 100;
-        [$couponModel, $discount] = $this->applyCoupon($coupon, $lines);
-        $cart = new PricedCart($lines, $subtotal, $couponModel, $discount);
+        $shippingAmount = $this->shipping->amountFor(array_column($lines, 'item'));
+        [$couponModel, $discount, $freeShipping] = $this->applyCoupon($coupon, $lines, $shippingAmount);
+        $cart = new PricedCart($lines, $subtotal, $couponModel, $discount, $shippingAmount, $freeShipping);
 
         if ($cart->totalInCents() < self::MINIMUM_CHARGE_CENTS) {
             throw new CheckoutException('The order total must be at least $0.50.', CheckoutException::AMOUNT_TOO_SMALL);
@@ -61,24 +65,28 @@ class CheckoutPricing
 
     /**
      * Refuse the order when the total the shop displayed is not the amount
-     * that would be charged.
+     * that would be charged. The shop sends the items' subtotal, the coupon
+     * discount and the shipping it showed (after any free shipping).
      *
      * @param  list<mixed>  $items  order lines sent by the shop
      *
      * @throws CheckoutException
      */
-    public function assertShopTotalMatches(PricedCart $cart, array $items, mixed $shopSubtotal, mixed $coupon): void
+    public function assertShopTotalMatches(PricedCart $cart, array $items, mixed $shopSubtotal, mixed $coupon, mixed $shopShipping = null): void
     {
         $shopDiscount = Js::truthy($coupon) ? (self::field($coupon, 'discountAmount') ?? 0) : 0;
         $shopTotal = (float) (Js::toNumber($shopSubtotal) ?? NAN) - (float) (Js::toNumber($shopDiscount) ?? NAN);
-        $shopTotalCents = is_finite($shopTotal) ? (int) max(0, round($shopTotal * 100)) : null;
+        $shopShipping = (float) (Js::toNumber($shopShipping) ?? NAN);
+        $shopTotalCents = is_finite($shopTotal) && is_finite($shopShipping)
+            ? (int) max(0, round($shopTotal * 100)) + (int) round($shopShipping * 100)
+            : null;
 
         if ($shopTotalCents === $cart->totalInCents()) {
             return;
         }
 
         throw new CheckoutException(
-            $this->changeMessage($cart, array_values($items), $shopDiscount),
+            $this->changeMessage($cart, array_values($items), $shopDiscount, $shopShipping),
             CheckoutException::CART_CHANGED,
             409,
             ['cart' => $cart->toArray()],
@@ -180,14 +188,14 @@ class CheckoutPricing
      * the same result the cart's /coupon/apply call showed.
      *
      * @param  list<array{item: CatalogItem, price: float, qty: int}>  $lines
-     * @return array{0: Coupon|null, 1: float}
+     * @return array{0: Coupon|null, 1: float, 2: float} coupon, discount, waived shipping
      */
-    private function applyCoupon(mixed $coupon, array $lines): array
+    private function applyCoupon(mixed $coupon, array $lines, float $shippingAmount): array
     {
         $code = Js::truthy($coupon) ? self::field($coupon, 'code') : null;
 
         if (! is_string($code) || trim($code) === '') {
-            return [null, 0.0];
+            return [null, 0.0, 0.0];
         }
 
         $model = Coupon::query()
@@ -205,13 +213,13 @@ class CheckoutPricing
             'price' => $line['price'],
             'qty' => $line['qty'],
             'category' => '',
-        ], $lines), 0);
+        ], $lines), $shippingAmount);
 
         if ($result->error !== null) {
             throw new CheckoutException($result->error, CheckoutException::COUPON_INVALID);
         }
 
-        return [$model, $result->discountAmount];
+        return [$model, $result->discountAmount, (float) $result->freeShippingAmount];
     }
 
     /**
@@ -219,7 +227,7 @@ class CheckoutPricing
      *
      * @param  list<mixed>  $items
      */
-    private function changeMessage(PricedCart $cart, array $items, mixed $shopDiscount): string
+    private function changeMessage(PricedCart $cart, array $items, mixed $shopDiscount, float $shopShipping): string
     {
         $changes = [];
 
@@ -237,6 +245,10 @@ class CheckoutPricing
             $changes[] = $cart->coupon === null
                 ? 'No coupon discount applies to this order.'
                 : "Your {$cart->coupon->code} discount is now ".self::money($cart->discountAmount).'.';
+        }
+
+        if (! is_finite($shopShipping) || (int) round($shopShipping * 100) !== (int) round($cart->shippingDue() * 100)) {
+            $changes[] = 'Shipping is now '.self::money($cart->shippingDue()).'.';
         }
 
         $changes[] = 'Your cart has been updated: please check the new total ('.self::money($cart->total()).') and place your order again.';

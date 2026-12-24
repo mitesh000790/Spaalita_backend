@@ -19,6 +19,7 @@ class Order extends BaseModel
         'guest_email',
         'guest_phone',
         'total_amount',
+        'shipping_amount',
         'status',
         'payment_intent_id',
         'payment_method',
@@ -29,6 +30,7 @@ class Order extends BaseModel
     ];
 
     protected $attributes = [
+        'shipping_amount' => 0,
         'status' => 'pending',
         'payment_status' => 'pending',
     ];
@@ -37,6 +39,7 @@ class Order extends BaseModel
     {
         return [
             'total_amount' => 'float',
+            'shipping_amount' => 'float',
             'coupon_discount_amount' => 'float',
             'coupon_free_shipping_amount' => 'float',
         ];

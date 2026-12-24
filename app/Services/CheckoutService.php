@@ -50,7 +50,7 @@ class CheckoutService
 
         // Before anything is created: a cart that must be corrected leaves no account, payment or order behind
         $cart = $this->pricing->price($items, $coupon);
-        $this->pricing->assertShopTotalMatches($cart, $items, $input['totalAmount'] ?? null, $coupon);
+        $this->pricing->assertShopTotalMatches($cart, $items, $input['totalAmount'] ?? null, $coupon, $input['shippingAmount'] ?? 0);
 
         if (! Js::truthy($userId) && Js::truthy($input['createAccount'] ?? null) && Js::truthy(self::field($guestInfo, 'email'))) {
             $userId = $this->findOrRegisterGuest($guestInfo, $billingAddress, $shippingAddress)->id;
@@ -121,13 +121,14 @@ class CheckoutService
             'guest_email' => TypeCaster::string(self::field($guestInfo, 'email'), 'guestInfo.email'),
             'guest_phone' => TypeCaster::string(self::field($guestInfo, 'phone'), 'guestInfo.phone'),
             'total_amount' => $cart->total(),
+            'shipping_amount' => $cart->shippingAmount,
             'status' => 'pending',
             'payment_intent_id' => $paymentIntentId,
             'payment_method' => $paymentMethod->value,
             'payment_status' => 'pending',
             'coupon_code' => $cart->coupon?->code,
             'coupon_discount_amount' => $cart->coupon === null ? null : $cart->discountAmount,
-            'coupon_free_shipping_amount' => $cart->coupon === null ? null : 0,
+            'coupon_free_shipping_amount' => $cart->coupon === null ? null : $cart->freeShippingAmount,
         ]);
 
         foreach ($cart->lines as $position => $line) {

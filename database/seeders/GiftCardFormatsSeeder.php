@@ -43,6 +43,7 @@ class GiftCardFormatsSeeder extends Seeder
 
         $electronic = $giftCard->replicate();
         $electronic->sku = $electronicSku;
+        $electronic->shipping_required = false;
         $electronic->product_name = 'Electronic '.$baseName;
         $electronic->description = $this->descriptionHtml(self::ELECTRONIC_DESCRIPTION);
         $electronic->short_description = $electronic->description;

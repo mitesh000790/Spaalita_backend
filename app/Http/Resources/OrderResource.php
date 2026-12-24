@@ -25,6 +25,7 @@ class OrderResource extends ApiResource
             'guestInfo' => $this->resource->guestInfo(),
             'items' => $this->resource->items->map(fn (OrderItem $item) => $this->item($item))->all(),
             'totalAmount' => self::number($this->total_amount),
+            'shippingAmount' => self::number($this->shipping_amount),
             'status' => $this->status,
             'paymentIntentId' => $this->payment_intent_id,
             'paymentMethod' => $this->when($this->payment_method !== null, $this->payment_method),

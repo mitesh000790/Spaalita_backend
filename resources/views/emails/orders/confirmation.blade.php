@@ -2,6 +2,8 @@
     $money = fn ($amount) => ($amount < 0 ? '-' : '').'$'.number_format(abs((float) $amount), 2);
     $subtotal = $order->items->sum(fn ($item) => (float) $item->price * $item->qty);
     $discount = (float) $order->coupon_discount_amount;
+    $shippingAmount = (float) $order->shipping_amount;
+    $shippingDue = $shippingAmount - (float) $order->coupon_free_shipping_amount;
     $customerEmail = $order->user?->email ?? $order->guest_email ?? $order->billingAddress?->email;
     $customerName = $order->guest_name
         ?: ($order->billingAddress?->name
@@ -106,6 +108,12 @@
                                     <tr>
                                         <td style="{{ $total }}">Discount{{ $order->coupon_code ? ' ('.$order->coupon_code.')' : '' }}:</td>
                                         <td align="right" style="{{ $total }}">{{ $money(-$discount) }}</td>
+                                    </tr>
+                                @endif
+                                @if ($shippingAmount > 0)
+                                    <tr>
+                                        <td style="{{ $total }}">Shipping:</td>
+                                        <td align="right" style="{{ $total }}">{{ $shippingDue > 0 ? $money($shippingDue) : 'Free' }}</td>
                                     </tr>
                                 @endif
                                 <tr>

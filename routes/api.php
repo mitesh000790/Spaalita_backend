@@ -15,6 +15,7 @@ use App\Http\Controllers\Api\ProductController;
 use App\Http\Controllers\Api\RoleController;
 use App\Http\Controllers\Api\ServiceController;
 use App\Http\Controllers\Api\SeoController;
+use App\Http\Controllers\Api\ShippingController;
 use App\Http\Controllers\Api\UserAuthController;
 use App\Http\Controllers\Api\UserController;
 use Illuminate\Support\Facades\Route;
@@ -165,6 +166,12 @@ Route::prefix('seo')->middleware(['auth.jwt', 'admin'])->controller(SeoControlle
     Route::get('admin/pages/{id}', 'adminShow');
     Route::put('admin/pages/{id}', 'update');
     Route::delete('admin/pages/{id}', 'destroy');
+});
+
+Route::prefix('shipping')->controller(ShippingController::class)->group(function () {
+    Route::get('/', 'show');
+    Route::put('/', 'update')->middleware(['auth.jwt', 'admin']);
+    Route::post('quote', 'quote');
 });
 
 Route::get('dashboard', DashboardController::class)->middleware(['auth.jwt', 'admin']);

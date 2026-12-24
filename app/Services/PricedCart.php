@@ -19,10 +19,20 @@ final class PricedCart
         public readonly float $subtotal,
         public readonly ?Coupon $coupon,
         public readonly float $discountAmount,
+        public readonly float $shippingAmount = 0.0,
+        public readonly float $freeShippingAmount = 0.0,
     ) {}
 
     /**
-     * Amount charged, in dollars (subtotal minus the coupon discount, never below 0).
+     * Shipping the customer pays, in dollars (0 when a coupon waives it).
+     */
+    public function shippingDue(): float
+    {
+        return max(0.0, round($this->shippingAmount - $this->freeShippingAmount, 2));
+    }
+
+    /**
+     * Amount charged, in dollars (subtotal minus the coupon discount, never below 0, plus shipping).
      */
     public function total(): float
     {
@@ -34,7 +44,8 @@ final class PricedCart
      */
     public function totalInCents(): int
     {
-        return (int) max(0, round(($this->subtotal - $this->discountAmount) * 100));
+        return (int) max(0, round(($this->subtotal - $this->discountAmount) * 100))
+            + (int) round($this->shippingDue() * 100);
     }
 
     /**
@@ -56,9 +67,10 @@ final class PricedCart
             'coupon' => $this->coupon === null ? null : [
                 'couponCode' => $this->coupon->code,
                 'discountAmount' => Js::number($this->discountAmount),
-                'freeShippingAmount' => 0,
+                'freeShippingAmount' => Js::number($this->freeShippingAmount),
                 'totalAfterDiscount' => Js::number($this->total()),
             ],
+            'shippingAmount' => Js::number($this->shippingDue()),
             'totalAmount' => Js::number($this->total()),
         ];
     }
