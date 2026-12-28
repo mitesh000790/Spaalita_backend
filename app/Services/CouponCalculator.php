@@ -37,8 +37,9 @@ class CouponCalculator
 
         $cartTotal = 0.0;
         $eligibleAmount = 0.0;
+        $eligibleLines = [];
 
-        foreach ($cartItems as $item) {
+        foreach ($cartItems as $key => $item) {
             if ($item === null) {
                 throw new InvalidArgumentException("Cannot read properties of null (reading 'productId')");
             }
@@ -57,6 +58,7 @@ class CouponCalculator
 
             if ($productIncluded && ! $productExcluded && $categoryIncluded && ! $categoryExcluded) {
                 $eligibleAmount += $lineTotal;
+                $eligibleLines[] = $key;
             }
         }
 
@@ -88,6 +90,7 @@ class CouponCalculator
             discountAmount: (float) $discount,
             freeShippingAmount: $freeShipping,
             totalAfterDiscount: $cartTotal - $discount - (Js::toNumber($freeShipping) ?? NAN),
+            eligibleLines: $eligibleLines,
         );
     }
 

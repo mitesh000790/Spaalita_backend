@@ -30,15 +30,18 @@ class CheckoutPricing
     public function __construct(
         private readonly CouponCalculator $calculator,
         private readonly FlatRateShipping $shipping = new FlatRateShipping,
+        private readonly TaxCalculator $tax = new TaxCalculator,
     ) {}
 
     /**
      * @param  list<mixed>  $items  order lines sent by the shop ({productId, name, price, qty, image})
      * @param  mixed  $coupon  {code, discountAmount} sent by the shop, or null
+     * @param  mixed  $shippingAddress  {state, country} sent by the shop, or null
+     * @param  mixed  $billingAddress  {state, country} sent by the shop, or null
      *
      * @throws CheckoutException
      */
-    public function price(array $items, mixed $coupon): PricedCart
+    public function price(array $items, mixed $coupon, mixed $shippingAddress = null, mixed $billingAddress = null): PricedCart
     {
         $items = array_values($items);
         $catalog = $this->catalogItems($items);
@@ -53,8 +56,16 @@ class CheckoutPricing
 
         $subtotal = $subtotalCents / 100;
         $shippingAmount = $this->shipping->amountFor(array_column($lines, 'item'));
-        [$couponModel, $discount, $freeShipping] = $this->applyCoupon($coupon, $lines, $shippingAmount);
-        $cart = new PricedCart($lines, $subtotal, $couponModel, $discount, $shippingAmount, $freeShipping);
+        [$couponModel, $discount, $freeShipping, $discountedLines] = $this->applyCoupon($coupon, $lines, $shippingAmount);
+
+        $taxableCents = $this->taxableCents($lines, $discount, $discountedLines, max(0.0, $shippingAmount - $freeShipping));
+        // Goods are taxed where they are delivered; with nothing to ship, where the customer is billed
+        $address = $shippingAmount > 0 || self::needsShipping($lines)
+            ? (self::hasProvince($shippingAddress) ? $shippingAddress : $billingAddress)
+            : (self::hasProvince($billingAddress) ? $billingAddress : $shippingAddress);
+        [$taxAmount, $taxRate, $province, $taxes] = $this->taxFor($taxableCents, $address);
+
+        $cart = new PricedCart($lines, $subtotal, $couponModel, $discount, $shippingAmount, $freeShipping, $taxAmount, $taxRate, $province, $taxes);
 
         if ($cart->totalInCents() < self::MINIMUM_CHARGE_CENTS) {
             throw new CheckoutException('The order total must be at least $0.50.', CheckoutException::AMOUNT_TOO_SMALL);
@@ -66,19 +77,20 @@ class CheckoutPricing
     /**
      * Refuse the order when the total the shop displayed is not the amount
      * that would be charged. The shop sends the items' subtotal, the coupon
-     * discount and the shipping it showed (after any free shipping).
+     * discount, the shipping it showed (after any free shipping) and the tax.
      *
      * @param  list<mixed>  $items  order lines sent by the shop
      *
      * @throws CheckoutException
      */
-    public function assertShopTotalMatches(PricedCart $cart, array $items, mixed $shopSubtotal, mixed $coupon, mixed $shopShipping = null): void
+    public function assertShopTotalMatches(PricedCart $cart, array $items, mixed $shopSubtotal, mixed $coupon, mixed $shopShipping = null, mixed $shopTax = null): void
     {
         $shopDiscount = Js::truthy($coupon) ? (self::field($coupon, 'discountAmount') ?? 0) : 0;
         $shopTotal = (float) (Js::toNumber($shopSubtotal) ?? NAN) - (float) (Js::toNumber($shopDiscount) ?? NAN);
         $shopShipping = (float) (Js::toNumber($shopShipping) ?? NAN);
-        $shopTotalCents = is_finite($shopTotal) && is_finite($shopShipping)
-            ? (int) max(0, round($shopTotal * 100)) + (int) round($shopShipping * 100)
+        $shopTax = (float) (Js::toNumber($shopTax) ?? NAN);
+        $shopTotalCents = is_finite($shopTotal) && is_finite($shopShipping) && is_finite($shopTax)
+            ? (int) max(0, round($shopTotal * 100)) + (int) round($shopShipping * 100) + (int) round($shopTax * 100)
             : null;
 
         if ($shopTotalCents === $cart->totalInCents()) {
@@ -86,11 +98,95 @@ class CheckoutPricing
         }
 
         throw new CheckoutException(
-            $this->changeMessage($cart, array_values($items), $shopDiscount, $shopShipping),
+            $this->changeMessage($cart, array_values($items), $shopDiscount, $shopShipping, $shopTax),
             CheckoutException::CART_CHANGED,
             409,
             ['cart' => $cart->toArray()],
         );
+    }
+
+    /**
+     * The part of the order sales tax applies to, in cents: taxable products after
+     * their share of the coupon discount, plus shipping when a shipped item has
+     * taxable shipping. Gift cards are not taxed when sold.
+     *
+     * @param  list<array{item: CatalogItem, price: float, qty: int}>  $lines
+     * @param  list<int>  $discountedLines
+     */
+    private function taxableCents(array $lines, float $discount, array $discountedLines, float $shippingDue): int
+    {
+        $taxable = 0;
+        $discounted = 0;
+        $taxableDiscounted = 0;
+        $shippingTaxable = false;
+
+        foreach ($lines as $index => $line) {
+            $item = $line['item'];
+
+            if ($item instanceof GiftCard) {
+                $isTaxable = false;
+            } else {
+                $isTaxable = $item->tax_status === 'taxable';
+                $shippingTaxable = $shippingTaxable || ($item->shipping_required !== false && $item->shipping_taxable === true);
+            }
+
+            $cents = (int) round($line['price'] * 100) * $line['qty'];
+            $taxable += $isTaxable ? $cents : 0;
+
+            if (in_array($index, $discountedLines, true)) {
+                $discounted += $cents;
+                $taxableDiscounted += $isTaxable ? $cents : 0;
+            }
+        }
+
+        if ($discounted > 0) {
+            $taxable -= (int) round(min($discounted, round($discount * 100)) * $taxableDiscounted / $discounted);
+        }
+
+        return max(0, $taxable) + ($shippingTaxable ? (int) round($shippingDue * 100) : 0);
+    }
+
+    /**
+     * @return array{0: float, 1: float|null, 2: string|null, 3: list<array{name: string, rate: float, cents: int}>} tax, rate in percent, province, each tax
+     *
+     * @throws CheckoutException when tax applies and the province is unknown
+     */
+    private function taxFor(int $taxableCents, mixed $address): array
+    {
+        if ($taxableCents <= 0 || ! $this->tax->isCanada(self::field($address, 'country'))) {
+            return [0.0, null, null, []];
+        }
+
+        $province = $this->tax->provinceCode(self::field($address, 'state'));
+
+        if ($province === null) {
+            throw new CheckoutException('Select your province so tax can be calculated.', CheckoutException::PROVINCE_REQUIRED);
+        }
+
+        $taxes = $this->tax->breakdown($taxableCents, $province);
+
+        return [array_sum(array_column($taxes, 'cents')) / 100, $this->tax->rate($province), $province, $taxes];
+    }
+
+    private static function hasProvince(mixed $address): bool
+    {
+        $state = self::field($address, 'state');
+
+        return is_string($state) && trim($state) !== '';
+    }
+
+    /**
+     * @param  list<array{item: CatalogItem}>  $lines
+     */
+    private static function needsShipping(array $lines): bool
+    {
+        foreach ($lines as $line) {
+            if (! $line['item'] instanceof GiftCard && $line['item']->shipping_required !== false) {
+                return true;
+            }
+        }
+
+        return false;
     }
 
     /**
@@ -188,14 +284,14 @@ class CheckoutPricing
      * the same result the cart's /coupon/apply call showed.
      *
      * @param  list<array{item: CatalogItem, price: float, qty: int}>  $lines
-     * @return array{0: Coupon|null, 1: float, 2: float} coupon, discount, waived shipping
+     * @return array{0: Coupon|null, 1: float, 2: float, 3: list<int>} coupon, discount, waived shipping, discounted lines
      */
     private function applyCoupon(mixed $coupon, array $lines, float $shippingAmount): array
     {
         $code = Js::truthy($coupon) ? self::field($coupon, 'code') : null;
 
         if (! is_string($code) || trim($code) === '') {
-            return [null, 0.0, 0.0];
+            return [null, 0.0, 0.0, []];
         }
 
         $model = Coupon::query()
@@ -219,7 +315,7 @@ class CheckoutPricing
             throw new CheckoutException($result->error, CheckoutException::COUPON_INVALID);
         }
 
-        return [$model, $result->discountAmount, (float) $result->freeShippingAmount];
+        return [$model, $result->discountAmount, (float) $result->freeShippingAmount, $result->eligibleLines];
     }
 
     /**
@@ -227,7 +323,7 @@ class CheckoutPricing
      *
      * @param  list<mixed>  $items
      */
-    private function changeMessage(PricedCart $cart, array $items, mixed $shopDiscount, float $shopShipping): string
+    private function changeMessage(PricedCart $cart, array $items, mixed $shopDiscount, float $shopShipping, float $shopTax): string
     {
         $changes = [];
 
@@ -249,6 +345,10 @@ class CheckoutPricing
 
         if (! is_finite($shopShipping) || (int) round($shopShipping * 100) !== (int) round($cart->shippingDue() * 100)) {
             $changes[] = 'Shipping is now '.self::money($cart->shippingDue()).'.';
+        }
+
+        if (! is_finite($shopTax) || (int) round($shopTax * 100) !== (int) round($cart->taxAmount * 100)) {
+            $changes[] = 'Tax is now '.self::money($cart->taxAmount).'.';
         }
 
         $changes[] = 'Your cart has been updated: please check the new total ('.self::money($cart->total()).') and place your order again.';

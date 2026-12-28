@@ -49,8 +49,8 @@ class CheckoutService
         $items = is_array($input['items']) ? array_values($input['items']) : [];
 
         // Before anything is created: a cart that must be corrected leaves no account, payment or order behind
-        $cart = $this->pricing->price($items, $coupon);
-        $this->pricing->assertShopTotalMatches($cart, $items, $input['totalAmount'] ?? null, $coupon, $input['shippingAmount'] ?? 0);
+        $cart = $this->pricing->price($items, $coupon, $shippingAddress, $billingAddress);
+        $this->pricing->assertShopTotalMatches($cart, $items, $input['totalAmount'] ?? null, $coupon, $input['shippingAmount'] ?? 0, $input['taxAmount'] ?? 0);
 
         if (! Js::truthy($userId) && Js::truthy($input['createAccount'] ?? null) && Js::truthy(self::field($guestInfo, 'email'))) {
             $userId = $this->findOrRegisterGuest($guestInfo, $billingAddress, $shippingAddress)->id;
@@ -122,6 +122,9 @@ class CheckoutService
             'guest_phone' => TypeCaster::string(self::field($guestInfo, 'phone'), 'guestInfo.phone'),
             'total_amount' => $cart->total(),
             'shipping_amount' => $cart->shippingAmount,
+            'tax_amount' => $cart->taxAmount,
+            'tax_rate' => $cart->taxRate,
+            'tax_province' => $cart->taxProvince,
             'status' => 'pending',
             'payment_intent_id' => $paymentIntentId,
             'payment_method' => $paymentMethod->value,

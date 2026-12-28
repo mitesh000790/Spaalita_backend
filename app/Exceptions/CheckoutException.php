@@ -24,6 +24,8 @@ class CheckoutException extends RuntimeException
 
     public const AMOUNT_TOO_SMALL = 'AMOUNT_TOO_SMALL';
 
+    public const PROVINCE_REQUIRED = 'PROVINCE_REQUIRED';
+
     /**
      * @param  array<string, mixed>  $details  extra response fields
      */

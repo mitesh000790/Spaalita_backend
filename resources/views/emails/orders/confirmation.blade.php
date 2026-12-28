@@ -116,6 +116,12 @@
                                         <td align="right" style="{{ $total }}">{{ $shippingDue > 0 ? $money($shippingDue) : 'Free' }}</td>
                                     </tr>
                                 @endif
+                                @if ((float) $order->tax_amount > 0)
+                                    <tr>
+                                        <td style="{{ $total }}">Tax ({{ (float) $order->tax_rate }}%):</td>
+                                        <td align="right" style="{{ $total }}">{{ $money($order->tax_amount) }}</td>
+                                    </tr>
+                                @endif
                                 <tr>
                                     <td style="{{ $total }}font-weight:bold;color:#1e1e1e;">Total:</td>
                                     <td align="right" style="{{ $total }}font-size:18px;font-weight:bold;color:#1e1e1e;">{{ $money($order->total_amount) }} {{ $currency }}</td>

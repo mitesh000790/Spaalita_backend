@@ -13,6 +13,8 @@ final class CouponCalculation
         public readonly float $discountAmount = 0.0,
         public readonly mixed $freeShippingAmount = 0,
         public readonly float $totalAfterDiscount = 0.0,
+        /** @var list<int|string> keys of the cart lines the discount applies to */
+        public readonly array $eligibleLines = [],
     ) {}
 
     public static function rejected(string $reason): self

@@ -16,6 +16,7 @@ use App\Http\Controllers\Api\RoleController;
 use App\Http\Controllers\Api\ServiceController;
 use App\Http\Controllers\Api\SeoController;
 use App\Http\Controllers\Api\ShippingController;
+use App\Http\Controllers\Api\TaxController;
 use App\Http\Controllers\Api\UserAuthController;
 use App\Http\Controllers\Api\UserController;
 use Illuminate\Support\Facades\Route;
@@ -173,5 +174,7 @@ Route::prefix('shipping')->controller(ShippingController::class)->group(function
     Route::put('/', 'update')->middleware(['auth.jwt', 'admin']);
     Route::post('quote', 'quote');
 });
+
+Route::post('tax/quote', [TaxController::class, 'quote']);
 
 Route::get('dashboard', DashboardController::class)->middleware(['auth.jwt', 'admin']);

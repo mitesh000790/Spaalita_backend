@@ -21,6 +21,11 @@ final class PricedCart
         public readonly float $discountAmount,
         public readonly float $shippingAmount = 0.0,
         public readonly float $freeShippingAmount = 0.0,
+        public readonly float $taxAmount = 0.0,
+        public readonly ?float $taxRate = null,
+        public readonly ?string $taxProvince = null,
+        /** @var list<array{name: string, rate: float, cents: int}> GST/HST and PST/QST, shown separately */
+        public readonly array $taxes = [],
     ) {}
 
     /**
@@ -32,7 +37,7 @@ final class PricedCart
     }
 
     /**
-     * Amount charged, in dollars (subtotal minus the coupon discount, never below 0, plus shipping).
+     * Amount charged, in dollars (subtotal minus the coupon discount, never below 0, plus shipping and tax).
      */
     public function total(): float
     {
@@ -45,7 +50,8 @@ final class PricedCart
     public function totalInCents(): int
     {
         return (int) max(0, round(($this->subtotal - $this->discountAmount) * 100))
-            + (int) round($this->shippingDue() * 100);
+            + (int) round($this->shippingDue() * 100)
+            + (int) round($this->taxAmount * 100);
     }
 
     /**
@@ -71,6 +77,14 @@ final class PricedCart
                 'totalAfterDiscount' => Js::number($this->total()),
             ],
             'shippingAmount' => Js::number($this->shippingDue()),
+            'taxAmount' => Js::number($this->taxAmount),
+            'taxRate' => $this->taxRate === null ? null : Js::number($this->taxRate),
+            'taxProvince' => $this->taxProvince,
+            'taxes' => array_map(fn (array $tax) => [
+                'name' => $tax['name'],
+                'rate' => Js::number($tax['rate']),
+                'amount' => Js::number($tax['cents'] / 100),
+            ], $this->taxes),
             'totalAmount' => Js::number($this->total()),
         ];
     }
