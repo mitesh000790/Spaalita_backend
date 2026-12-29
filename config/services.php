@@ -49,6 +49,8 @@ return [
     'recaptcha' => [
         'enabled' => (bool) env('RECAPTCHA_ENABLED', true),
         'secret' => env('RECAPTCHA_SECRET_KEY'),
+        // Lets Postman log in without a token (see VerifyRecaptcha::hasTestKey)
+        'test_key' => env('RECAPTCHA_TEST_KEY'),
         'minimum_score' => (float) env('RECAPTCHA_MINIMUM_SCORE', 0.5),
     ],
 

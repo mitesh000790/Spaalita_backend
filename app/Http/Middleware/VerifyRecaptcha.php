@@ -16,7 +16,7 @@ class VerifyRecaptcha
      */
     public function handle(Request $request, Closure $next, string $action): Response
     {
-        if (! config('services.recaptcha.enabled', true)) {
+        if (! config('services.recaptcha.enabled', true) || self::hasTestKey($request, $action)) {
             return $next($request);
         }
 
@@ -82,5 +82,21 @@ class VerifyRecaptcha
         }
 
         return $next($request);
+    }
+
+    /**
+     * Lets API tools such as Postman, which cannot produce a token, sign in: the
+     * X-Recaptcha-Test-Key header must match RECAPTCHA_TEST_KEY. Login and forgot
+     * password only, and
+     * off unless a key of at least 32 characters is configured.
+     */
+    public static function hasTestKey(Request $request, string $action): bool
+    {
+        $key = config('services.recaptcha.test_key');
+
+        return in_array($action, ['user_login', 'forgot_password'], true)
+            && is_string($key)
+            && strlen($key) >= 32
+            && hash_equals($key, (string) $request->header('X-Recaptcha-Test-Key'));
     }
 }
