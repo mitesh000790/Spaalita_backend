@@ -9,6 +9,7 @@ use App\Http\Resources\BookingPolicyResource;
 use App\Models\BookingPolicy;
 use App\Support\Js;
 use App\Support\TypeCaster;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Throwable;
@@ -98,15 +99,15 @@ class BookingPolicyController extends Controller
     public function update(Request $request, string $id): JsonResponse
     {
         try {
-            if ($request->input('status') === 'active') {
-                $this->deactivateActivePolicies();
-            }
-
             $attributes = $this->stringAttributes($request, self::FIELDS, onlyPresent: true);
             $policy = BookingPolicy::query()->find($id);
 
             if ($policy === null) {
                 return response()->json(['success' => false, 'message' => 'Booking policy not found'], 404);
+            }
+
+            if ($request->input('status') === 'active') {
+                $this->deactivateActivePolicies(exceptId: $policy->id);
             }
 
             $policy->applyUpdate($attributes);
@@ -141,8 +142,11 @@ class BookingPolicyController extends Controller
         }
     }
 
-    private function deactivateActivePolicies(): void
+    private function deactivateActivePolicies(?string $exceptId = null): void
     {
-        BookingPolicy::query()->where('status', 'active')->update(['status' => 'inactive']);
+        BookingPolicy::query()
+            ->where('status', 'active')
+            ->when($exceptId !== null, fn (Builder $query) => $query->whereKeyNot($exceptId))
+            ->update(['status' => 'inactive']);
     }
 }

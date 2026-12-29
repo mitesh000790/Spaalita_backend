@@ -15,9 +15,10 @@ class SeoController extends Controller
 {
     public function index(): JsonResponse
     {
-        $pages = SeoPage::query()->orderBy('slug')->get();
+        // The built-in pages are only a stand-in for an empty table: hiding every page lists none
+        if (SeoPage::query()->exists()) {
+            $pages = SeoPage::query()->where('status', '!=', 'inactive')->orderBy('slug')->get();
 
-        if ($pages->isNotEmpty()) {
             return response()->json([
                 'success' => true,
                 'data' => SeoPageResource::collection($pages),
