@@ -6,6 +6,7 @@ use App\Http\Controllers\Controller;
 use App\Http\Requests\User\ForgotPasswordRequest;
 use App\Http\Requests\User\UserLoginRequest;
 use App\Http\Resources\LoginUserResource;
+use App\Mail\PasswordReset;
 use App\Models\User;
 use App\Services\JwtService;
 use App\Support\TypeCaster;
@@ -14,6 +15,7 @@ use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Hash;
+use Illuminate\Support\Facades\Mail;
 use RuntimeException;
 use Throwable;
 
@@ -102,10 +104,16 @@ class UserAuthController extends Controller
                 'reset_password_expire' => now()->addMinutes(self::RESET_TOKEN_TTL_MINUTES),
             ])->save();
 
+            // The link is a password: it goes to the account's email only, never into the response
+            Mail::to($user->email)->send(new PasswordReset(
+                (string) $user->first_name,
+                rtrim(config('app.frontend_url'), '/').'/reset-password/'.$resetToken,
+                self::RESET_TOKEN_TTL_MINUTES,
+            ));
+
             return response()->json([
                 'success' => true,
-                'message' => 'Reset password link generated',
-                'resetLink' => rtrim(config('app.frontend_url'), '/').'/reset-password/'.$resetToken,
+                'message' => 'A password reset link has been sent to your email',
             ]);
         } catch (Throwable $exception) {
             return $this->serverError('Error in forgot password', $exception);
