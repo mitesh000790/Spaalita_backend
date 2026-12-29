@@ -2,11 +2,13 @@
 
 namespace Tests\Feature;
 
+use App\Mail\PasswordReset;
 use App\Models\Admin;
 use App\Models\User;
 use Firebase\JWT\JWT;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Hash;
+use Illuminate\Support\Facades\Mail;
 use Tests\TestCase;
 
 class AuthTest extends TestCase
@@ -137,12 +139,22 @@ class AuthTest extends TestCase
 
     public function test_password_reset_flow(): void
     {
+        Mail::fake();
         User::factory()->create(['user_name' => 'jane', 'email' => 'jane@example.com']);
 
-        $link = $this->postJson('/api/users/forgot-password', ['userName' => 'jane'])
+        // The response must not carry the link: anyone can call this endpoint
+        $this->postJson('/api/users/forgot-password', ['userName' => 'jane'])
             ->assertOk()
-            ->assertJsonPath('message', 'Reset password link generated')
-            ->json('resetLink');
+            ->assertExactJson(['success' => true, 'message' => 'A password reset link has been sent to your email']);
+
+        $link = '';
+        Mail::assertSent(PasswordReset::class, function (PasswordReset $mail) use (&$link) {
+            $link = $mail->resetLink;
+            $mail->assertSeeInHtml($link);
+
+            return $mail->hasTo('jane@example.com');
+        });
+        Mail::assertSentCount(1);
 
         $this->assertStringStartsWith('http://localhost:3000/reset-password/', $link);
         $token = basename($link);
@@ -158,10 +170,14 @@ class AuthTest extends TestCase
 
     public function test_forgot_password_validation(): void
     {
+        Mail::fake();
+
         $this->postJson('/api/users/forgot-password', [])
             ->assertStatus(400)->assertJsonPath('message', 'Email or userName is required');
         $this->postJson('/api/users/forgot-password', ['email' => 'nobody@example.com'])
             ->assertStatus(404)->assertJsonPath('message', 'User not found');
+
+        Mail::assertNothingSent();
     }
 
     /**

@@ -44,7 +44,7 @@ class RecaptchaTest extends TestCase
 
         $this->postJson('/api/users/forgot-password', ['email' => 'jane@example.com'])
             ->assertStatus(400)
-            ->assertJsonPath('message', 'Email or userName is required');
+            ->assertJsonPath('message', 'reCAPTCHA token is required');
     }
 
     public function test_recaptcha_rejects_a_wrong_action(): void
@@ -81,5 +81,33 @@ class RecaptchaTest extends TestCase
         ])
             ->assertStatus(503)
             ->assertJsonPath('success', false);
+    }
+
+    public function test_a_missing_login_token_is_reported_as_such(): void
+    {
+        config(['services.recaptcha.enabled' => true]);
+
+        $this->postJson('/api/users/login', ['email' => 'a@example.com', 'password' => 'x'])
+            ->assertStatus(400)->assertJsonPath('message', 'reCAPTCHA token is required');
+    }
+
+    public function test_the_test_key_replaces_the_token_for_login_and_forgot_password_only(): void
+    {
+        $key = str_repeat('k', 32);
+        config(['services.recaptcha.enabled' => true, 'services.recaptcha.test_key' => $key]);
+        $login = ['email' => 'nobody@example.com', 'password' => 'x'];
+
+        // Past reCAPTCHA: the credentials are checked
+        $this->postJson('/api/users/login', $login, ['X-Recaptcha-Test-Key' => $key])->assertStatus(401);
+        $this->postJson('/api/users/login', $login, ['X-Recaptcha-Test-Key' => 'wrong'])->assertStatus(400);
+        $this->postJson('/api/users/forgot-password', $login, ['X-Recaptcha-Test-Key' => $key])->assertStatus(404);
+        $this->postJson('/api/users/forgot-password', $login)
+            ->assertStatus(400)->assertJsonPath('message', 'reCAPTCHA token is required');
+        $this->postJson('/api/contact', [], ['X-Recaptcha-Test-Key' => $key])->assertStatus(400);
+
+        foreach ([null, '', 'short'] as $unusable) {
+            config(['services.recaptcha.test_key' => $unusable]);
+            $this->postJson('/api/users/login', $login, ['X-Recaptcha-Test-Key' => (string) $unusable])->assertStatus(400);
+        }
     }
 }

@@ -14,6 +14,20 @@ use Stripe\PaymentIntent;
 
 abstract class TestCase extends BaseTestCase
 {
+    /**
+     * Runs before RefreshDatabase, which empties whatever database is configured.
+     */
+    protected function setUpTraits()
+    {
+        $connection = config('database.default');
+
+        if ($connection !== 'sqlite' || config("database.connections.{$connection}.database") !== ':memory:') {
+            throw new \RuntimeException('Tests stopped: they may only run on the in-memory SQLite database.');
+        }
+
+        return parent::setUpTraits();
+    }
+
     protected function setUp(): void
     {
         parent::setUp();
