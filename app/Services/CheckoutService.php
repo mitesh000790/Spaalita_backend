@@ -4,6 +4,7 @@ namespace App\Services;
 
 use App\Enums\PaymentMethod;
 use App\Exceptions\CheckoutException;
+use App\Mail\AccountCreated;
 use App\Models\Order;
 use App\Models\OrderAddress;
 use App\Models\User;
@@ -13,6 +14,7 @@ use App\Support\TypeCaster;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Facades\Log;
+use Illuminate\Support\Facades\Mail;
 use InvalidArgumentException;
 use Stripe\PaymentIntent;
 use Throwable;
@@ -28,6 +30,8 @@ use Throwable;
  */
 class CheckoutService
 {
+    private const SET_PASSWORD_TTL_HOURS = 48;
+
     public function __construct(
         private readonly StripeService $stripe,
         private readonly NewsletterService $newsletter,
@@ -204,7 +208,34 @@ class CheckoutService
 
         Log::info('Guest converted to registered user: '.$email);
 
+        $this->sendSetPasswordEmail($user);
+
         return $user;
+    }
+
+    /**
+     * Email a new account a link to set its password (the reset-password
+     * endpoint accepts its token). A failed email is logged and never fails
+     * the order.
+     */
+    private function sendSetPasswordEmail(User $user): void
+    {
+        try {
+            $token = bin2hex(random_bytes(32));
+
+            $user->forceFill([
+                'reset_password_token' => hash('sha256', $token),
+                'reset_password_expire' => now()->addHours(self::SET_PASSWORD_TTL_HOURS),
+            ])->save();
+
+            Mail::to($user->email)->send(new AccountCreated(
+                (string) $user->first_name,
+                rtrim(config('app.frontend_url'), '/').'/reset-password/'.$token,
+                self::SET_PASSWORD_TTL_HOURS,
+            ));
+        } catch (Throwable $exception) {
+            Log::warning('Account welcome email failed: '.$exception->getMessage());
+        }
     }
 
     /**

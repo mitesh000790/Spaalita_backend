@@ -2,6 +2,7 @@
 
 namespace Tests\Feature;
 
+use App\Mail\AccountCreated;
 use App\Mail\OrderConfirmation;
 use App\Models\Coupon;
 use App\Models\GiftCard;
@@ -9,6 +10,7 @@ use App\Models\Order;
 use App\Models\Product;
 use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Facades\Mail;
 use Illuminate\Testing\TestResponse;
 use Tests\TestCase;
@@ -266,8 +268,9 @@ class OrderTest extends TestCase
 
     public function test_guests_can_create_an_account_at_checkout(): void
     {
+        Mail::fake();
         $this->fakeStripe();
-        $billing = ['firstName' => 'Ann', 'lastName' => 'Lee', 'address1' => '1 St', 'postcode' => 'Z9', 'phone' => '7', 'country' => 'CA', 'city' => 'Laval'];
+        $billing = ['firstName' => 'Ann','lastName' => 'Lee', 'address1' => '1 St', 'postcode' => 'Z9', 'phone' => '7', 'country' => 'CA', 'city' => 'Laval'];
 
         $this->postJson('/api/orders', [
             'items' => [$this->cartLine(50)],
@@ -282,6 +285,36 @@ class OrderTest extends TestCase
         $this->assertSame('1 St', $user->address);
         $this->assertSame('Laval', $user->billingAddress->city);
         $this->assertSame($user->id, Order::query()->first()->user_id);
+
+        // The new account is emailed a link that sets its password
+        $token = null;
+        Mail::assertSent(AccountCreated::class, function (AccountCreated $mail) use (&$token) {
+            $token = basename($mail->setPasswordLink);
+
+            return $mail->hasTo('ann@example.com') && str_contains($mail->render(), $mail->setPasswordLink);
+        });
+
+        $this->travel(47)->hours();
+        $this->postJson("/api/users/reset-password/{$token}", ['password' => 'new-secret-1'])->assertOk();
+        $this->assertTrue(Hash::check('new-secret-1', $user->fresh()->password));
+    }
+
+    public function test_checkout_sends_no_account_email_when_the_email_already_has_an_account(): void
+    {
+        Mail::fake();
+        $this->fakeStripe();
+        $user = User::factory()->create(['email' => 'ann@example.com']);
+
+        $this->postJson('/api/orders', [
+            'items' => [$this->cartLine(50)],
+            'totalAmount' => 50,
+            'guestInfo' => ['email' => 'ANN@example.com'],
+            'createAccount' => true,
+        ])->assertCreated();
+
+        $this->assertSame(1, User::query()->count());
+        $this->assertSame($user->id, Order::query()->sole()->user_id);
+        Mail::assertNotSent(AccountCreated::class);
     }
 
     public function test_listing_is_scoped_to_the_customer_unless_admin(): void
